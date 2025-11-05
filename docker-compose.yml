@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: whitelabel-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: whitelabel
+      POSTGRES_PASSWORD: whitelabel
+      POSTGRES_DB: whitelabel
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: whitelabel-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgresql://whitelabel:whitelabel@postgres:5432/whitelabel"
+      NEXTAUTH_URL: "http://localhost:3000"
+      NEXTAUTH_SECRET: "change-this-in-production"
+      NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+    depends_on:
+      - postgres
+    command: sh -c "npx prisma migrate deploy && node server.js"
+
+volumes:
+  postgres-data:
+
