@@ -44,11 +44,11 @@ export function ContactFormView({ data }: { data: unknown }) {
           <p className="mb-8 text-center text-muted-foreground">{form.description}</p>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6" suppressHydrationWarning>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="name">Nom</Label>
-              <Input id="name" name="name" required />
+              <Input id="name" name="name" type="text" required />
             </div>
             <div>
               <Label htmlFor="email">Email</Label>
@@ -58,7 +58,7 @@ export function ContactFormView({ data }: { data: unknown }) {
 
           <div>
             <Label htmlFor="subject">Sujet</Label>
-            <Input id="subject" name="subject" required />
+            <Input id="subject" name="subject" type="text" required />
           </div>
 
           <div>

@@ -31,6 +31,7 @@ export default async function SettingsPage() {
 
       <SettingsTabs
         tenant={{
+          id: tenant.id,
           name: tenant.name,
           slug: tenant.slug,
           domain: tenant.domain,

@@ -1,6 +1,8 @@
-import { getTenantBySlug, getCurrentTenant } from "@/lib/tenant";
+import { getTenantBySlug, getCurrentTenant, getUserTenants } from "@/lib/tenant";
 import { ThemeProvider } from "@/components/theme-provider";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 
 export default async function TenantLayout({
   children,
@@ -19,8 +21,29 @@ export default async function TenantLayout({
       tenant = await getCurrentTenant();
     }
 
+    // Si toujours pas de tenant, essayer de récupérer depuis l'utilisateur connecté
+    if (!tenant) {
+      const session = await getServerSession(authOptions);
+      if (session?.user?.id) {
+        const userTenants = await getUserTenants(session.user.id);
+        if (userTenants.length > 0) {
+          // Si l'utilisateur a un tenant et que le slug ne correspond pas, rediriger vers le bon slug
+          const userTenant = userTenants[0];
+          if (userTenant.slug !== tenantSlug) {
+            redirect(`/${userTenant.slug}`);
+          }
+          tenant = userTenant;
+        }
+      }
+    }
+
     if (!tenant) {
       notFound();
+    }
+
+    // Si le slug dans l'URL ne correspond pas au slug actuel du tenant, rediriger
+    if (tenant.slug !== tenantSlug) {
+      redirect(`/${tenant.slug}`);
     }
 
     return <ThemeProvider tenant={tenant}>{children}</ThemeProvider>;

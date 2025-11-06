@@ -6,6 +6,7 @@ import { getCurrentTenant, getUserTenants } from "@/lib/tenant";
 import { PageStatus, Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { getBlockDefinition } from "@/modules/registry";
 
 /**
  * Récupère le tenant pour les actions admin
@@ -37,6 +38,11 @@ export async function createPageAction(data: {
     throw new Error("No tenant found");
   }
 
+  // Construire l'URL publique par défaut
+  const defaultPublicUrl = data.slug === "home" 
+    ? `/${tenant.slug}` 
+    : `/${tenant.slug}/${data.slug}`;
+
   const page = await db.page.create({
     data: {
       tenantId: tenant.id,
@@ -44,8 +50,52 @@ export async function createPageAction(data: {
       slug: data.slug,
       description: data.description,
       status: PageStatus.DRAFT,
+      seo: {
+        publicUrl: defaultPublicUrl,
+      } as Prisma.InputJsonValue,
     },
   });
+
+  // Créer les blocs par défaut : Header, Hero, Footer
+  const defaultBlocks = [
+    {
+      type: "header",
+      zone: "header-1",
+      order: 0,
+    },
+    {
+      type: "hero",
+      zone: "main",
+      order: 0,
+    },
+    {
+      type: "footer",
+      zone: "footer",
+      order: 0,
+    },
+  ];
+
+  // Créer les blocs avec leurs données par défaut et leurs positions de layout
+  for (const blockConfig of defaultBlocks) {
+    const blockDef = getBlockDefinition(blockConfig.type);
+    if (blockDef) {
+      await db.block.create({
+        data: {
+          pageId: page.id,
+          tenantId: tenant.id,
+          type: blockConfig.type,
+          order: blockConfig.order,
+          data: {
+            ...(blockDef.defaultData as Record<string, unknown>),
+            layout: {
+              zone: blockConfig.zone,
+              order: blockConfig.order,
+            },
+          } as Prisma.InputJsonValue,
+        },
+      });
+    }
+  }
 
   revalidatePath("/admin/pages");
   return page;
@@ -58,6 +108,7 @@ export async function updatePageAction(
     slug?: string;
     description?: string;
     status?: PageStatus;
+    seo?: Record<string, unknown>;
   }
 ) {
   const tenant = await getAdminTenant();
@@ -78,6 +129,7 @@ export async function updatePageAction(
     data: {
       ...data,
       publishedAt: data.status === PageStatus.PUBLISHED ? new Date() : page.publishedAt,
+      seo: data.seo as Prisma.InputJsonValue | undefined,
     },
   });
 
@@ -220,5 +272,51 @@ export async function reorderBlocksAction(pageId: string, blockIds: string[]) {
 
   revalidatePath(`/admin/pages/${pageId}`);
   revalidatePath(`/[tenant]`, "page");
+}
+
+export async function updateTenantAction(data: {
+  name?: string;
+  slug?: string;
+  domain?: string | null;
+}) {
+  const tenant = await getAdminTenant();
+  if (!tenant) {
+    throw new Error("No tenant found");
+  }
+
+  // Vérifier si le slug est unique s'il est modifié
+  if (data.slug && data.slug !== tenant.slug) {
+    const existingTenant = await db.tenant.findUnique({
+      where: { slug: data.slug },
+    });
+    if (existingTenant) {
+      throw new Error("Ce slug est déjà utilisé par un autre tenant");
+    }
+  }
+
+  // Vérifier si le domaine est unique s'il est modifié
+  if (data.domain !== undefined && data.domain !== tenant.domain) {
+    if (data.domain) {
+      const existingTenant = await db.tenant.findUnique({
+        where: { domain: data.domain },
+      });
+      if (existingTenant) {
+        throw new Error("Ce domaine est déjà utilisé par un autre tenant");
+      }
+    }
+  }
+
+  const updated = await db.tenant.update({
+    where: { id: tenant.id },
+    data: {
+      name: data.name,
+      slug: data.slug,
+      domain: data.domain,
+    },
+  });
+
+  revalidatePath("/admin/settings");
+  revalidatePath(`/[tenant]`, "page");
+  return updated;
 }
 

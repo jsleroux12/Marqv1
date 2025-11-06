@@ -58,7 +58,7 @@ export async function getPublishedPageBySlug(
 export async function getTenantPages(tenantId: string) {
   return await db.page.findMany({
     where: { tenantId },
-    orderBy: { updatedAt: "desc" },
+    orderBy: { title: "asc" },
   });
 }
 

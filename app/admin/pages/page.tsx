@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/utils";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { ViewPageButton } from "@/components/admin/view-page-button";
+import { DeletePageButton } from "@/components/admin/delete-page-button";
 
 export default async function PagesListPage() {
   // Utiliser la même logique que le layout pour récupérer le tenant
@@ -80,10 +81,12 @@ export default async function PagesListPage() {
                       tenantSlug={tenant.slug}
                       pageSlug={page.slug}
                       status={page.status}
+                      page={page}
                     />
                     <Button asChild variant="outline" size="sm">
                       <Link href={`/admin/pages/${page.id}`}>Éditer</Link>
                     </Button>
+                    <DeletePageButton pageId={page.id} pageTitle={page.title} />
                   </div>
                 </div>
               </CardHeader>

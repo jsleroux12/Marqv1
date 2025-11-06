@@ -48,10 +48,14 @@ export const authOptions: NextAuthOptions = {
         };
       },
     }),
-    EmailProvider({
-      server: env.EMAIL_SERVER,
-      from: env.EMAIL_FROM,
-    }),
+    ...(env.EMAIL_SERVER && env.EMAIL_FROM
+      ? [
+          EmailProvider({
+            server: env.EMAIL_SERVER,
+            from: env.EMAIL_FROM,
+          }),
+        ]
+      : []),
     ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
       ? [
           GitHubProvider({

@@ -23,6 +23,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Trash2, ArrowUp, ArrowDown, Edit2, ExternalLink } from "lucide-react";
 import { getAllAvailableBlocks, getBlockDefinition } from "@/modules/registry";
 import {
@@ -52,11 +53,24 @@ export function PageEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [editingBlock, setEditingBlock] = useState<Block | null>(null);
   const [blockData, setBlockData] = useState<Record<string, unknown>>({});
+  
+  // Récupérer l'URL publique personnalisée depuis seo
+  const seo = page.seo as { publicUrl?: string } | null;
+  const [publicUrl, setPublicUrl] = useState(seo?.publicUrl || "");
 
   const handleSaveMetadata = async () => {
     setIsSaving(true);
     try {
-      await updatePageAction(page.id, { title, description, status });
+      const seoData = {
+        ...seo,
+        publicUrl: publicUrl.trim() || undefined,
+      };
+      await updatePageAction(page.id, { 
+        title, 
+        description, 
+        status,
+        seo: seoData,
+      });
       router.refresh();
     } catch (error) {
       console.error(error);
@@ -107,7 +121,17 @@ export function PageEditor({
     if (!editingBlock) return;
 
     try {
-      await updateBlockAction(editingBlock.id, { data: blockData });
+      // Préserver le layout existant si présent
+      const originalData = editingBlock.data as Record<string, unknown>;
+      const originalLayout = originalData.layout as { zone?: string; order?: number } | undefined;
+      
+      // Fusionner les nouvelles données avec le layout existant
+      const finalData = {
+        ...blockData,
+        ...(originalLayout && { layout: originalLayout }),
+      };
+
+      await updateBlockAction(editingBlock.id, { data: finalData });
       setEditingBlock(null);
       router.refresh();
     } catch (error) {
@@ -166,9 +190,21 @@ export function PageEditor({
               variant="outline"
               size="sm"
               onClick={() => {
-                const url = page.slug === "home" 
-                  ? `/${tenantSlug}` 
-                  : `/${tenantSlug}/${page.slug}`;
+                // Vérifier si une URL publique personnalisée est définie
+                const seo = page.seo as { publicUrl?: string } | null;
+                const customUrl = seo?.publicUrl?.trim();
+                
+                let url: string;
+                if (customUrl) {
+                  // Utiliser l'URL personnalisée (ajouter / si nécessaire)
+                  url = customUrl.startsWith("/") ? customUrl : `/${customUrl}`;
+                } else {
+                  // Utiliser l'URL par défaut
+                  url = page.slug === "home" 
+                    ? `/${tenantSlug}` 
+                    : `/${tenantSlug}/${page.slug}`;
+                }
+                
                 window.open(url, "_blank");
               }}
             >
@@ -219,6 +255,22 @@ export function PageEditor({
             </Select>
           </div>
 
+          <div>
+            <Label htmlFor="publicUrl">URL publique personnalisée (optionnel)</Label>
+            <Input
+              id="publicUrl"
+              value={publicUrl}
+              onChange={(e) => setPublicUrl(e.target.value)}
+              placeholder={`/${tenantSlug}${page.slug === "home" ? "" : `/${page.slug}`}`}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Vous pouvez modifier toute l'URL, y compris la partie tenant. Exemple : /mon-site/{page.slug === "home" ? "" : page.slug}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Si vide, utilise l'URL par défaut : /{tenantSlug}{page.slug === "home" ? "" : `/${page.slug}`}
+            </p>
+          </div>
+
           <Button onClick={handleSaveMetadata} disabled={isSaving}>
             {isSaving ? "Sauvegarde..." : "Sauvegarder"}
           </Button>
@@ -243,20 +295,44 @@ export function PageEditor({
                     Sélectionnez le type de contenu à ajouter
                   </DialogDescription>
                 </DialogHeader>
-                <div className="grid grid-cols-2 gap-2 max-h-[60vh] overflow-y-auto">
-                  {getAllAvailableBlocks(availableModules).map((block) => (
-                    <Button
-                      key={block.type}
-                      variant="outline"
-                      className="h-auto flex-col items-start p-4"
-                      onClick={() => handleAddBlock(block.type)}
-                    >
-                      <div className="font-semibold">{block.label}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {block.description}
-                      </div>
-                    </Button>
-                  ))}
+                <div className="max-h-[60vh] overflow-y-auto">
+                  {(() => {
+                    const blocks = getAllAvailableBlocks(availableModules);
+                    const categories = Array.from(new Set(blocks.map(b => b.category || "Autres"))).sort();
+                    
+                    return (
+                      <Tabs defaultValue={categories[0]} className="w-full">
+                        <TabsList className="flex w-full overflow-x-auto mb-4">
+                          {categories.map((category) => (
+                            <TabsTrigger key={category} value={category} className="flex-shrink-0">
+                              {category}
+                            </TabsTrigger>
+                          ))}
+                        </TabsList>
+                        {categories.map((category) => (
+                          <TabsContent key={category} value={category} className="mt-0">
+                            <div className="grid grid-cols-2 gap-2">
+                              {blocks
+                                .filter((block) => (block.category || "Autres") === category)
+                                .map((block) => (
+                                  <Button
+                                    key={block.type}
+                                    variant="outline"
+                                    className="h-auto flex-col items-start p-4"
+                                    onClick={() => handleAddBlock(block.type)}
+                                  >
+                                    <div className="font-semibold">{block.label}</div>
+                                    <div className="text-xs text-muted-foreground">
+                                      {block.description}
+                                    </div>
+                                  </Button>
+                                ))}
+                            </div>
+                          </TabsContent>
+                        ))}
+                      </Tabs>
+                    );
+                  })()}
                 </div>
               </DialogContent>
             </Dialog>
@@ -334,7 +410,13 @@ export function PageEditor({
             <div>
               <EditorComponent 
                 data={blockData} 
-                onChange={(data) => setBlockData(data as Record<string, unknown>)}
+                onChange={(data) => {
+                  // Fusionner les nouvelles données avec les données existantes pour préserver le layout
+                  setBlockData({
+                    ...blockData,
+                    ...(data as Record<string, unknown>),
+                  });
+                }}
               />
               <div className="mt-4 flex gap-2">
                 <Button onClick={handleSaveBlock}>Sauvegarder</Button>

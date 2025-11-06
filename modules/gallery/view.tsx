@@ -11,18 +11,32 @@ export function GalleryView({ data }: { data: unknown }) {
     "4": "grid-cols-1 md:grid-cols-2 lg:grid-cols-4",
   };
 
+  // Filtrer les images avec une URL valide
+  const validImages = gallery.images?.filter((image) => image.url && image.url.trim() !== "") || [];
+
   return (
     <section className="section-spacing container-custom">
       {gallery.heading && (
         <h2 className="mb-12 text-center text-3xl font-bold">{gallery.heading}</h2>
       )}
-      <div className={cn("grid gap-6", columnClasses[gallery.columns || "3"])}>
-        {gallery.images.map((image, index) => (
-          <div key={index} className="relative aspect-square overflow-hidden rounded-lg">
-            <Image src={image.url} alt={image.alt} fill className="object-cover transition-transform hover:scale-105" />
-          </div>
-        ))}
-      </div>
+      {validImages.length === 0 ? (
+        <div className="text-center text-muted-foreground py-12">
+          Aucune image dans la galerie
+        </div>
+      ) : (
+        <div className={cn("grid gap-6", columnClasses[gallery.columns || "3"])}>
+          {validImages.map((image, index) => (
+            <div key={index} className="relative aspect-square overflow-hidden rounded-lg">
+              <Image 
+                src={image.url} 
+                alt={image.alt || `Image ${index + 1}`} 
+                fill 
+                className="object-cover transition-transform hover:scale-105" 
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
